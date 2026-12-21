@@ -31,7 +31,7 @@ export default function CreatePage() {
   const [step, setStep] = useState<Step>("edit");
   const [votingWindow, setVotingWindow] = useState("Loading governance configuration…");
   useEffect(() => {
-    if (USE_FIXTURE) { setVotingWindow("Unavailable in fixture mode"); return; }
+    if (USE_FIXTURE) { void Promise.resolve().then(() => setVotingWindow("Unavailable in fixture mode")); return; }
     createQuorumClient().then(client => client.getConfig())
       .then(config => setVotingWindow(formatLedgerDuration(config.votingPeriod)))
       .catch(() => setVotingWindow("Unable to load voting window"));
@@ -244,7 +244,7 @@ export default function CreatePage() {
             {descriptionTooLong ? t("create.descriptionTooLong", { count: String(descriptionBytes), max: String(PROPOSAL_LIMITS.descriptionMaxBytes) }) : t("create.byteCount", { count: String(descriptionBytes), max: String(PROPOSAL_LIMITS.descriptionMaxBytes) })}
           </p>
         </div>
-        <div><label htmlFor="proposal-duration" className="text-sm text-slate-400 mb-1.5 block">{t("create.duration")}</label><select id="proposal-duration" value={votingWindow} onChange={set("duration")} className={inputClass}>{DURATIONS.map(duration => <option key={duration}>{duration}</option>)}</select></div>
+        <div><p className="text-sm text-slate-400 mb-1.5">{t("create.duration")}</p><p className="text-sm text-white">{votingWindow}</p><p className="text-xs text-slate-500">The governance contract sets this window for every proposal.</p></div>
       </div>
       <div className="p-5 rounded-xl bg-[#0d1520] border border-[#1a2535] flex flex-col gap-5">
         <div className="flex items-center gap-2"><Plus size={16} className="text-blue-400" /><h2 className="font-semibold text-white">{t("create.action")}</h2><span className="text-xs text-slate-500">{t("common.optional")}</span></div>
