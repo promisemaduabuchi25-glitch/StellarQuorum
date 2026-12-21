@@ -11,17 +11,17 @@ import { getProposalTemplates, type ProposalTemplate } from "@/lib/proposal-temp
 import { useWallet } from "@/components/WalletProvider";
 import { getWalletAdapter } from "@/lib/wallets";
 import { createQuorumClient, USE_FIXTURE } from "@/lib/config";
+import { formatLedgerDuration } from "@/lib/time";
 import { formatProposalSubmissionError, submitProposal } from "@/lib/createProposal";
 import { PROPOSAL_LIMITS, utf8ByteLength, validateProposalText } from "@/lib/proposal-limits";
 
 const TEMPLATES = getProposalTemplates();
 const CATEGORIES = ["financial", "technical", "treasury", "governance", "security", "community", "protocol"].map(key => t("create.categories." + key));
-const DURATIONS = ["three", "five", "seven", "fourteen", "thirty"].map(key => t("create.durations." + key));
 const QUORUM = t("create.quorumValue");
 type Step = "edit" | "review" | "submitted";
-interface FormState { title: string; category: string; description: string; duration: string; contractAddress: string; functionName: string; actionDescription: string }
+interface FormState { title: string; category: string; description: string; contractAddress: string; functionName: string; actionDescription: string }
 
-const EMPTY_FORM: FormState = { title: "", category: t("create.categories.governance"), description: "", duration: t("create.durations.seven"), contractAddress: "", functionName: "", actionDescription: "" };
+const EMPTY_FORM: FormState = { title: "", category: t("create.categories.governance"), description: "", contractAddress: "", functionName: "", actionDescription: "" };
 const DRAFT_KEY = "proposal-draft";
 
 export default function CreatePage() {
@@ -29,6 +29,13 @@ export default function CreatePage() {
   const { value: savedDraft, setValue: saveDraft, removeValue: clearDraft, isLoaded } = useLocalStorage<FormState>(DRAFT_KEY, EMPTY_FORM);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [step, setStep] = useState<Step>("edit");
+  const [votingWindow, setVotingWindow] = useState("Loading governance configuration…");
+  useEffect(() => {
+    if (USE_FIXTURE) { setVotingWindow("Unavailable in fixture mode"); return; }
+    createQuorumClient().then(client => client.getConfig())
+      .then(config => setVotingWindow(formatLedgerDuration(config.votingPeriod)))
+      .catch(() => setVotingWindow("Unable to load voting window"));
+  }, []);
   const [showDraftRestore, setShowDraftRestore] = useState(false);
   const [previewTab, setPreviewTab] = useState<"edit" | "preview">("edit");
   const [contractAddressError, setContractAddressError] = useState<string | null>(null);
@@ -167,7 +174,7 @@ export default function CreatePage() {
       </div>
       {hasAction && <div className="p-5 rounded-xl bg-[#0d1520] border border-[#1a2535]"><h3 className="font-semibold text-white mb-3">{t("create.action")}</h3>{form.actionDescription && <p className="text-sm text-slate-300 mb-2">{form.actionDescription}</p>}<div className="font-mono text-xs text-slate-500 break-all">{form.contractAddress || t("create.noContract")} → {form.functionName || t("create.noFunction")}()</div></div>}
       <dl className="grid sm:grid-cols-2 gap-4 p-5 rounded-xl bg-[#0d1520] border border-blue-800/40">
-        <div><dt className="text-xs uppercase tracking-wider text-slate-500 mb-1">{t("create.votingWindow")}</dt><dd className="font-semibold text-white">{form.duration}</dd></div>
+        <div><dt className="text-xs uppercase tracking-wider text-slate-500 mb-1">{t("create.votingWindow")}</dt><dd className="font-semibold text-white">{votingWindow}</dd></div>
         <div><dt className="text-xs uppercase tracking-wider text-slate-500 mb-1">{t("create.quorumRequired")}</dt><dd className="font-semibold text-white">{QUORUM}</dd></div>
       </dl>
       {!address && <p role="status" className="text-sm text-amber-300">{t("create.connectBeforeSubmit")}</p>}
@@ -237,7 +244,7 @@ export default function CreatePage() {
             {descriptionTooLong ? t("create.descriptionTooLong", { count: String(descriptionBytes), max: String(PROPOSAL_LIMITS.descriptionMaxBytes) }) : t("create.byteCount", { count: String(descriptionBytes), max: String(PROPOSAL_LIMITS.descriptionMaxBytes) })}
           </p>
         </div>
-        <div><label htmlFor="proposal-duration" className="text-sm text-slate-400 mb-1.5 block">{t("create.duration")}</label><select id="proposal-duration" value={form.duration} onChange={set("duration")} className={inputClass}>{DURATIONS.map(duration => <option key={duration}>{duration}</option>)}</select></div>
+        <div><label htmlFor="proposal-duration" className="text-sm text-slate-400 mb-1.5 block">{t("create.duration")}</label><select id="proposal-duration" value={votingWindow} onChange={set("duration")} className={inputClass}>{DURATIONS.map(duration => <option key={duration}>{duration}</option>)}</select></div>
       </div>
       <div className="p-5 rounded-xl bg-[#0d1520] border border-[#1a2535] flex flex-col gap-5">
         <div className="flex items-center gap-2"><Plus size={16} className="text-blue-400" /><h2 className="font-semibold text-white">{t("create.action")}</h2><span className="text-xs text-slate-500">{t("common.optional")}</span></div>

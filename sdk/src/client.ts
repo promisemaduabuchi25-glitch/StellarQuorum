@@ -4,7 +4,7 @@ import { ReadCache } from './cache.js';
 import { SimulationBatcher, postSimulationBatch } from './batch.js';
 import { GovernanceContractError, GOVERNANCE_ERROR_MESSAGES, GovernanceError, governanceErrorFromCode, parseGovernanceError, RpcTimeoutError, TransactionFailedError, contractErrorCode } from './errors.js';
 import { decodeEvent } from './events.js';
-import type { DelegatedEvent, ProposalVetoedEvent } from './events.js';
+import type { DelegatedEvent, ProposalVetoedEvent, TargetAllowlistUpdatedEvent } from './events.js';
 
 /**
  * Source account used for read-only simulation.
@@ -257,6 +257,17 @@ export class QuorumClient {
       }
     }
     return events.sort((a, b) => b.ledger - a.ledger);
+  }
+
+  /** Recent target allowlist updates retained by RPC. */
+  async getTargetAllowlistEvents(): Promise<TargetAllowlistUpdatedEvent[]> {
+    const latest = await this.getLatestLedger();
+    const topic = nativeToScVal('target_allowlist_updated', { type: 'symbol' }).toXDR('base64');
+    const response = await this.read('getTargetAllowlistEvents', () => this.server.getEvents({
+      startLedger: Math.max(1, latest - 120_960), endLedger: latest, limit: 1000,
+      filters: [{ type: 'contract', contractIds: [this.config.governanceContractId], topics: [[topic]] }],
+    }));
+    return response.events.map(decodeEvent).filter((event): event is TargetAllowlistUpdatedEvent => event?.type === 'target_allowlist_updated');
   }
 
   async getProposalCount(options?: ReadOptions): Promise<bigint> {
@@ -975,6 +986,8 @@ export class QuorumClient {
    * VetoReasonTooLong, VetoWindowClosed, or other contract errors.
    */
   async buildVeto(guardian: string, proposalId: bigint, reason: string, source?: string): Promise<string> {
+    const bytes = new TextEncoder().encode(reason).length;
+    if (bytes < 1 || bytes > 1000) throw new Error('Veto reason must be 1 to 1,000 bytes');
     return this.buildGovernanceTransaction(
       source ?? guardian,
       'veto',
@@ -1017,6 +1030,25 @@ export class QuorumClient {
       nativeToScVal(proposalId, { type: 'u64' }),
       nativeToScVal(support, { type: 'u32' }),
     );
+  }
+
+  /** Admin or guardian emergency pause. */
+  async buildPause(caller: string): Promise<string> {
+    return this.buildGovernanceTransaction(caller, 'pause', new Address(caller).toScVal());
+  }
+
+  /** Admin-only unpause. */
+  async buildUnpause(admin: string): Promise<string> {
+    return this.buildGovernanceTransaction(admin, 'unpause');
+  }
+
+  /** Admin-only target allowlist changes. */
+  async buildAllowTarget(admin: string, target: string): Promise<string> {
+    return this.buildGovernanceTransaction(admin, 'allow_target', new Address(target).toScVal());
+  }
+
+  async buildDisallowTarget(admin: string, target: string): Promise<string> {
+    return this.buildGovernanceTransaction(admin, 'disallow_target', new Address(target).toScVal());
   }
 
   /** Assign voting power without moving tokens. The holder must authorize. */
